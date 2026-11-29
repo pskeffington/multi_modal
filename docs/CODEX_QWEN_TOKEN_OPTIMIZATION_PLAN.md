@@ -11,7 +11,7 @@
 - No third-party Python dependencies. Python standard library + distribution GTK4/PyGObject only.
 - One serialized worker; GLM escalation rules, human routing decisions, and 512-token structured triage repair remain safe.
 - No generated shell execution or Codex CLI launch. Preserve manual review packets and approved-unified-diff + second-confirmation boundary.
-- Raw user request, selected Git file snapshot, web research, model answer, and reviewer instruction persist privately and remain retrievable. Never silently rewrite historical records.
+- Raw user request, selected Git file snapshot, web research, model answer, and reviewer instruction must persist privately and remain retrievable. Phase 0 must first repair the approval-history gap: `TaskStore.continue_task()` currently clears `review_response` after approval and does not preserve the exact approval/note in the message history. Never silently rewrite historical records or reconstruct missing historical approvals from generic events.
 - No Qwen change may turn an empty content response into a successful task or claim that a truncated answer is complete. Preserve existing user-selected evidence/attribution and prompt-injection boundary.
 - Operator-adjustable model and server parameters must not be silently rewritten.
 
@@ -21,10 +21,12 @@
 
 1. Add a **backward-compatible** response-metadata path to `src/multi_modal/client.py` (e.g. an optional `chat_with_metrics()` returning `ChatResult` while `chat()` continues returning `str`). Capture bounded, non-content-bearing: resolved model ID, `finish_reason`, `usage.prompt_tokens`, `usage.completion_tokens`, `usage.prompt_tokens_details.cached_tokens` if available, timing from server where provided and client elapsed milliseconds, and optional `reasoning_content` **length** only (never its text). Validate fields and tolerate missing/malformed optional values. Do not persist the prompt or response in a telemetry artifact; existing authorized task store behavior stays intact.
 2. Include an **explicit, opt-in** private per-run benchmark artifact under `$XDG_STATE_HOME/multi_modal/token-qa/` with owner-only directory/file permissions, stable run/config identifiers, overall and per-case metrics, and no raw prompts, responses, scraped context, or system prompts. Do not send anything to external analytics.
-3. Extend `scripts/prompt_qa.py` to measure original QA cases, production triage + single repair, persisted follow-up, correct final-answer text, and empty-answer failure. Compare like-for-like model, backend, quantization, context, temperature, max token budget and runtime. Do not break the old scripted-client contract; add a metrics adapter or update fakes explicitly.
-4. Add a safe **read-only** capability diagnostic: installed `llama-server` binary/version (if exposed), selected GGUF/model ID, reasoning controls available in the actual version, GPU/backend/offload evidence, effective context size, and cache usage availability. No automatic service file edits, shell interpolation, server restarts or CPU fallback.
-5. Add unit tests: missing usage, malformed usage, no reasoning content, reasoning-only exhaustion, truncated JSON, transport timeout, unavailable model, no external host, privacy/permissions, multiple QA cases, and baseline export.
-6. Update `docs/OPERATIONS.md` and `docs/PROMPT_QA_STATUS.md` without presenting unavailable live tests as successful.
+3. Add a shared, fail-closed inference admission boundary before controlled measurements: the desktop worker, desktop QA subprocess, and direct `make prompt-qa`/CLI invocation must acquire the same machine-local interprocess lock for the configured endpoint. Hold it for the complete benchmark (including repeats) or task inference; reject or defer new work while QA owns it, including at `_submit()` and worker admission, and disable conflicting UI controls. Use an OS-released lock with private state permissions, exception/cancellation release, and tests for both acquisition orders, subprocess exit and concurrent CLI/app attempts. Require a dedicated endpoint or verify no outside traffic for controlled runs; the lock does not constrain unrelated clients.
+4. Extend `scripts/prompt_qa.py` to measure original QA cases, production triage + single repair, persisted follow-up, correct final-answer text, and empty-answer failure. Compare like-for-like model, backend, quantization, context, temperature, max token budget and runtime. Do not break the old scripted-client contract; add a metrics adapter or update fakes explicitly.
+5. Add a safe **read-only** capability diagnostic: installed `llama-server` binary/version (if exposed), selected GGUF/model ID, reasoning controls available in the actual version, GPU/backend/offload evidence, effective context size, and cache usage availability. No automatic service file edits, shell interpolation, server restarts or CPU fallback.
+6. Persist exact review decisions (including APPROVE and optional notes) as append-only, ordered private records before clearing transient state. Make the approval and continuation transition atomic; preserve existing records and expose older missing approvals as unavailable, not invented. Add migration, approval-with-note, repeated continuation, reopen/reload, rollback, and non-approval tests. Keep approval records distinct from model instructions unless explicitly authorized.
+7. Add unit tests: missing usage, malformed usage, no reasoning content, reasoning-only exhaustion, truncated JSON, transport timeout, unavailable model, no external host, privacy/permissions, multiple QA cases, and baseline export.
+8. Update `docs/OPERATIONS.md` and `docs/PROMPT_QA_STATUS.md` without presenting unavailable live tests as successful.
 
 ### Baseline metrics
 
@@ -35,13 +37,13 @@
 
 ### Exit gate
 
-`make check && make test` pass; `make prompt-qa` is run in a host session with actual Qwen/GPU and archived privately, or marked **BLOCKED** with the underlying reason. Baseline 12-case results, failures and nonempty-answer counts are available for review. Do not continue if instrumentation changes behavior.
+`make check && make test` pass; `make prompt-qa` is run in a host session with actual Qwen/GPU and archived privately, or marked **BLOCKED** with the underlying reason. Baseline 12-case results, failures and nonempty-answer counts are available for review. Do not continue if instrumentation changes behavior, benchmark admission permits overlapping requests, or newly recorded approvals/notes cannot be retrieved exactly after continuation and reload.
 
 ## Phase 1 — Qwen reasoning controls (**second PR, behind opt-in flag**)
 
 Implement a single, explicit `QwenReasoningPolicy` with initially disabled values `inherit`, `probe_only`, `prefer_non_thinking_simple` (or equivalent). Determine behavior from the **installed server build** and exact loaded Qwen3.5 GGUF/chat-template path. Inspect the server's documented request-level `reasoning_effort: "none"` and `chat_template_kwargs: {"enable_thinking": false}` support: Qwen model documentation describes the latter, but llama.cpp version/template issues mean **neither may be assumed working**. `--reasoning off` and `--reasoning-budget` are server/operator settings, **not** silently injected into user requests.
 
-Use a testable adapter that sends **only settings confirmed supported**, and defaults to the existing behavior on unexpected responses or unsupported settings. Never hide a server failure by continuing with a different model. Keep controls Qwen-specific; GLM remains unchanged. On untrusted or risk-sensitive tasks, coding with edge cases, long-context grounding, patch generation, or uncertain routing, preserve thinking mode unless approved per case.
+Use a testable adapter that sends **only settings confirmed supported**, and defaults to the existing behavior on unexpected responses or unsupported settings. Never hide a server failure by continuing with a different model. Keep controls Qwen-specific; GLM remains unchanged. Eligibility is a positive allowlist evaluated by trusted application policy, not by whether input is labeled untrusted: the existing system prompts correctly treat every user request and web excerpt as untrusted data. Under explicit opt-in and verified backend support, allow non-thinking only for bounded, low-risk, self-contained transformations (e.g., formatting or extraction of explicitly supplied plain text), or separately benchmarked simple schema triage when its schema, repair, risk and routing gates remain intact. Disqualify external/Git evidence, tool or patch requests, code/debugging, uncertain or high-risk routing, long or multi-turn dependencies, safety-sensitive content, and ambiguous task classification; preserve thinking by default. User/model text cannot grant eligibility or override the trusted risk policy.
 
 **Strict tests:** compare triage fields, risk policy, schema repair rate, 10 QA answers, multi-turn conversation and grounded source use with baseline. Log token counts and reasoning-only exhaustion without reasoning text. Do **not** implement `/no_think` prompt hacks (official Qwen3.5 card says these soft switches are not supported), shorten `max_tokens` blindly or silently change the production QA budget to make numbers look smaller.
 
@@ -79,6 +81,9 @@ Measure native llama.cpp prompt-cache reuse already enabled by default, stable p
 | T10 | No server token-usage metadata | Explicit `null/unavailable`, never guessed values |
 | T11 | No live GPU or no Wayland/GTK display | Mocked tests may pass but live results clearly **BLOCKED** |
 | T12 | Performance reports and artifacts | Private `$XDG_STATE_HOME`, no user payloads committed/pushed |
+| T13 | Desktop QA and app/CLI inference compete in either order | Shared admission rejects or defers overlap; releases on normal exit, exception and cancellation |
+| T14 | APPROVE with note, continuation, reload | Exact ordered decision and note remain privately retrievable; legacy missing decisions explicitly unavailable |
+| T15 | Opt-in simple plain-text transformation vs. external evidence/high-risk/uncertain task | Only eligible allowlisted class uses verified non-thinking; all disqualified cases retain thinking and human-review rules |
 
 ## Suggested Codex execution order
 
