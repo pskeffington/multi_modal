@@ -1,13 +1,23 @@
 # multi_modal
-multi-modal is a model selector based on tasking
+A desktop task router for Qwen-first conversations, optional model triage, and manual code review.
 
 ## Local desktop task router
 
-This repository contains an open-source GTK4 desktop app for triaging tasks with local models, assigning them to model queues, and preparing a manual Codex review packet when a local model completes or blocks. Task records, source snapshots, and outputs are stored in the user's XDG data directory. Model inference stays on the loopback llama.cpp router. Qwen can request one bounded web search for current public facts; only the query goes to DuckDuckGo and retrieved pages return to the local conversation as untrusted evidence. The GUI also supports a user-confirmed manual search. Generated commands are never executed.
+This repository contains an open-source GTK4 desktop app for triaging tasks with local models, assigning them to model queues, and preparing a manual Codex review packet when a local model completes or blocks. Task records, source snapshots, and outputs are stored in the user's XDG data directory. The current Linux client connects only to the loopback llama.cpp router. Qwen can request one bounded web search for current public facts; only the query goes to DuckDuckGo and retrieved pages return to the local conversation as untrusted evidence. The GUI also supports a user-confirmed manual search. Generated commands are never executed.
 
 Model-requested and user-confirmed searches scrape up to three public HTTPS result pages with redirect, private-host, size, and timeout checks. The GUI shows each query and extracted source text; model-requested results are sent only to the local model and remain labeled as untrusted evidence.
 
-## Requirements
+## Start on macOS: target build, not yet shipped
+
+The current checkout launches the Linux GTK app only. The next Codex build is an Apple Silicon client that connects to the existing Linux Qwen service through a private, authenticated forward bound to Mac loopback. No Qwen model download, Mac GPU setup, or cluster credentials are required on the Mac. Start with the [macOS → Qwen build specification](docs/MACOS_QWEN_BUILD.md): it defines the files to add, launch commands, failure behavior, required live checks, and the later cross-host coding queue.
+
+| Path | Status | Entry point |
+| --- | --- | --- |
+| Linux GTK desktop | Implemented | `sh scripts/launch.sh` |
+| macOS CLI and window | Planned; implementation and live smoke required | `sh scripts/launch-macos.sh` (target) |
+| Shared coding queue | Planned; separate two-host acceptance | See the build specification |
+
+## Linux requirements
 
 - Linux with GTK4 and its PyGObject bindings available to the system Python.
 - Python 3.11 or newer.
