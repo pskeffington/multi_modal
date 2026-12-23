@@ -1,6 +1,8 @@
 # multi_modal
 multi-modal is a model selector based on tasking
 
+Primary use case: GPT layering that is able to read repo work, without auto pushing commits, while able to review with a frontier model such as Codex. 
+
 ## Local desktop task router
 
 This repository contains an open-source GTK4 desktop app for triaging tasks with local models, assigning them to model queues, and preparing a manual Codex review packet when a local model completes or blocks. Task records, source snapshots, and outputs are stored in the user's XDG data directory. Model inference stays on the loopback llama.cpp router. Qwen can request one bounded web search for current public facts; only the query goes to DuckDuckGo and retrieved pages return to the local conversation as untrusted evidence. The GUI also supports a user-confirmed manual search. Generated commands are never executed.
