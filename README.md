@@ -37,6 +37,14 @@ make install-gpu-optimizer # Install the GPU optimizer executable and desktop ic
 
 `make check` writes its temporary launcher under a fresh temporary directory and removes it when validation finishes. It does not touch the user's application data.
 
+### Build verification
+
+Reviewed on 2026-12-23 (UTC) at [`0bf10cd`](https://github.com/pskeffington/multi_modal/commit/0bf10cd655d9ccbda6e32f50d590d27ad19faf16) in a clean Linux checkout.
+
+- ✅ **`make check` passed:** Python compilation, shell syntax checks, and validation of generated desktop launchers.
+- ✅ **76 non-GTK tests passed:** rerun with an isolated temporary home containing a mock llama.cpp model directory and Qwen preset.
+- **Full suite not verified:** GTK4 bindings were unavailable in the test environment. Three router tests also required the temporary llama.cpp configuration to pass. No live model or deployment checks were run.
+
 The **Multi Modal GPU Optimizer** desktop icon runs GPU-only llama.cpp benchmarks across context and batch settings, then saves a private report under `$XDG_STATE_HOME/multi_modal/gpu-optimizer` (default `~/.local/state/multi_modal/gpu-optimizer`). Set `MULTI_MODAL_GPU_MODEL` to a local GGUF file, or provide `--model` when running `multi-modal-gpu-optimize`. The optimizer requires a hardware GPU device exposed by llama.cpp, rejects software Vulkan/CPU devices, and does not download models or fall back to CPU. It recommends benchmark settings; it does not fine-tune model weights or rewrite router configuration.
 
 Install a per-user Linux desktop launcher:
